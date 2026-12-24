@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A Christmas Gift For You</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-crimson">
+  <!-- Ambient Background Layers -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="bokeh bokeh-1"></div>
+    <div class="bokeh bokeh-2"></div>
+    <div class="bokeh bokeh-3"></div>
+    <div class="vignette"></div>
+  </div>
+
+  <!-- Twinkling Fairy Lights -->
+  <ul class="fairy-lights" aria-hidden="true">
+    <li></li><li></li><li></li><li></li><li></li><li></li>
+    <li></li><li></li><li></li><li></li><li></li><li></li>
+  </ul>
+
+  <!-- Snowfall & Sparkle Particle Layers -->
+  <div id="snow-container" aria-hidden="true"></div>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Top Controls -->
+  <header class="top-bar">
+    <button id="studio-btn" class="glass-btn primary-glow hidden" type="button">
+      🎁 Create &amp; Share Gifts
+    </button>
+    <button id="replay-btn" class="glass-btn hidden" type="button">
+      ↺ Wrap Again
+    </button>
+  </header>
+
+  <main class="stage-wrapper">
+    <!-- STAGE 1: REALISTIC 3D GIFT BOX -->
+    <section id="stage-gift" class="stage active">
+      <p class="eyebrow">A Holiday Keepsake</p>
+      <h1 class="festive-title">Merry Christmas</h1>
+      <p id="gift-prompt" class="prompt-text">Tap the gift to unwrap your letter</p>
+
+      <div class="gift-pedestal">
+        <div class="gift-aura" aria-hidden="true"></div>
+
+        <button id="gift-box" class="gift-box" type="button" aria-label="Unwrap Christmas Gift">
+          <!-- Hanging Name Tag -->
+          <div class="gift-tag" aria-hidden="true">
+            <span class="tag-string"></span>
+            <span class="tag-hole"></span>
+            <span class="tag-label">For</span>
+            <span id="tag-recipient" class="tag-name">My Friend</span>
+          </div>
+
+          <!-- Gift Lid & Luxury Silk Bow -->
+          <div class="gift-lid">
+            <div class="bow">
+              <div class="bow-tail left"></div>
+              <div class="bow-tail right"></div>
+              <div class="bow-loop back-left"></div>
+              <div class="bow-loop back-right"></div>
+              <div class="bow-loop front-left"></div>
+              <div class="bow-loop front-right"></div>
+              <div class="bow-knot"></div>
+            </div>
+            <div class="lid-surface">
+              <div class="lid-ribbon"></div>
+              <div class="lid-sheen"></div>
+            </div>
+          </div>
+
+          <!-- Gift Body -->
+          <div class="gift-body">
+            <div class="paper-texture"></div>
+            <div class="lid-cast-shadow"></div>
+            <div class="ribbon-vertical"></div>
+            <div class="ribbon-horizontal"></div>
+            <div class="body-lighting"></div>
+          </div>
+        </button>
+
+        <div class="ground-shadow" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- STAGE 2: REALISTIC WAX-SEALED ENVELOPE -->
+    <section id="stage-envelope" class="stage">
+      <div class="envelope-heading">
+        <p class="eyebrow">Inside The Box</p>
+        <h2 class="festive-subtitle">A Sealed Letter Awaits</h2>
+        <p class="prompt-text">Break the wax seal to open your letter</p>
+      </div>
+
+      <div class="envelope-pedestal">
+        <button id="envelope" class="envelope" type="button" aria-label="Open Sealed Envelope">
+          <div class="envelope-back"></div>
+          <div class="envelope-pocket"></div>
+          <div class="envelope-flap"></div>
+
+          <div class="wax-seal" aria-hidden="true">
+            <span class="seal-ring"></span>
+            <span class="seal-emblem">❄</span>
+          </div>
+        </button>
+        <div class="ground-shadow envelope-shadow" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- STAGE 3: ENLARGED TEXTURED PARCHMENT LETTER -->
+    <section id="stage-letter" class="stage">
+      <div class="letter-stack">
+        <div class="paper-under-sheet" aria-hidden="true"></div>
+
+        <article class="letter-paper">
+          <div class="paper-grain" aria-hidden="true"></div>
+          <div class="fold-crease crease-1" aria-hidden="true"></div>
+          <div class="fold-crease crease-2" aria-hidden="true"></div>
+
+          <div class="letter-frame">
+            <span class="corner tl" aria-hidden="true"></span>
+            <span class="corner tr" aria-hidden="true"></span>
+            <span class="corner bl" aria-hidden="true"></span>
+            <span class="corner br" aria-hidden="true"></span>
+
+            <header class="letter-header">
+              <div class="letter-crest">✦ ❄ ✦</div>
+              <p id="display-recipient-line" class="letter-to"></p>
+              <h2 id="display-greeting" class="letter-greeting"></h2>
+              <div class="header-divider"></div>
+            </header>
+
+            <div id="display-body" class="letter-body"></div>
+
+            <footer class="letter-footer">
+              <p id="display-signoff" class="letter-signoff"></p>
+            </footer>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- PRIVATE GIFT STUDIO MODAL -->
+  <div id="studio-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="studio-title">
+    <div class="studio-card">
+      <div class="studio-header">
+        <div>
+          <h2 id="studio-title">Christmas Gift Studio</h2>
+          <p class="studio-subtitle">Create separate gifts &amp; unique shareable links for each friend</p>
+        </div>
+        <button id="close-studio-btn" class="icon-btn" type="button" aria-label="Close Gift Studio">✕</button>
+      </div>
+
+      <div class="studio-layout">
+        <!-- Left Sidebar: List of Saved Gifts -->
+        <aside class="gift-sidebar">
+          <div class="sidebar-top">
+            <span class="sidebar-label">Your Gifts</span>
+            <button id="new-gift-btn" class="mini-btn" type="button">+ New Gift</button>
+          </div>
+          <ul id="gift-list" class="gift-list"></ul>
+        </aside>
+
+        <!-- Right Panel: Editor & Share Link -->
+        <form id="gift-form" class="gift-editor">
+          <div class="form-row-2">
+            <div class="field">
+              <label for="input-recipient">Friend's Name (on gift tag)</label>
+              <input id="input-recipient" type="text" placeholder="e.g., Alex" required />
+            </div>
+
+            <div class="field">
+              <label>Wrapping Paper Theme</label>
+              <div id="theme-picker" class="theme-picker">
+                <button type="button" class="swatch active" data-theme="crimson" title="Crimson Velvet & Gold"></button>
+                <button type="button" class="swatch" data-theme="emerald" title="Royal Emerald & Gold"></button>
+                <button type="button" class="swatch" data-theme="midnight" title="Midnight Blue & Silver"></button>
+                <button type="button" class="swatch" data-theme="ivory" title="Champagne Pearl & Ruby"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="input-greeting">Letter Heading / Greeting</label>
+            <input id="input-greeting" type="text" placeholder="e.g., Merry Christmas, Alex!" required />
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="input-body">Your Letter (No word or character limit)</label>
+              <span id="word-count" class="word-count">0 words</span>
+            </div>
+            <textarea
+              id="input-body"
+              rows="8"
+              placeholder="Write everything you want to tell your friend..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="field">
+            <label for="input-signoff">Sign-Off</label>
+            <input id="input-signoff" type="text" placeholder="e.g., Always grateful for you, — Me" required />
+          </div>
+
+          <!-- Generated Shareable Link Box -->
+          <div class="share-box">
+            <label for="share-link-input">Unique Link for This Gift</label>
+            <div class="share-input-group">
+              <input id="share-link-input" type="text" readonly placeholder="Click Save or Copy Link to generate..." />
+              <button id="copy-link-btn" class="gold-btn" type="button">🔗 Copy Link</button>
+            </div>
+            <p id="share-status" class="share-hint">
+              Anyone who opens this link sees only this friend's custom gift box, tag, and letter.
+            </p>
+          </div>
+
+          <div class="editor-actions">
+            <button id="delete-gift-btn" class="danger-btn" type="button">Delete</button>
+            <div class="right-actions">
+              <button id="preview-gift-btn" class="secondary-btn" type="button">Save &amp; Preview</button>
+              <button class="primary-btn" type="submit">Save Gift</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
