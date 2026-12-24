@@ -136,6 +136,7 @@ const letterCrest = document.getElementById("letter-crest");
 
 const giftBox = document.getElementById("gift-box");
 const envelope = document.getElementById("envelope");
+const mobileViewBtn = document.getElementById("mobile-view-btn");
 const studioBtn = document.getElementById("studio-btn");
 const replayBtn = document.getElementById("replay-btn");
 
@@ -174,6 +175,8 @@ const hexBgEl = document.getElementById("hex-bg");
 const hexPaperEl = document.getElementById("hex-paper");
 
 // Live Preview Panel Elements
+const previewDeviceToggle = document.getElementById("preview-device-toggle");
+const previewViewport = document.getElementById("preview-viewport");
 const previewTabs = document.getElementById("preview-tabs");
 const previewContextNote = document.getElementById("preview-context-note");
 const prevViewGift = document.getElementById("prev-view-gift");
@@ -203,6 +206,8 @@ let selectedGiftId = savedGifts[0].id;
 let activeGift = { ...savedGifts[0] };
 let selectedTheme = activeGift.theme || "crimson";
 let activePreviewView = "gift";
+let previewDevice = "desktop";
+let isMobileViewMode = false;
 let currentParticleMode = null;
 let isSharedGiftLink = false;
 let isAnimating = false;
@@ -483,9 +488,11 @@ function applyCustomColors(colors) {
 }
 
 function applyAppearance(colors, occasionConfig) {
-  document.body.className = `occasion-${occasionConfig.key}${
-    occasionConfig.lights ? " has-lights" : ""
-  }`;
+  const classes = [`occasion-${occasionConfig.key}`];
+  if (occasionConfig.lights) classes.push("has-lights");
+  if (isMobileViewMode && !isSharedGiftLink) classes.push("mobile-view-mode");
+  document.body.className = classes.join(" ");
+
   applyCustomColors(colors);
 
   if (currentParticleMode !== occasionConfig.particleMode) {
@@ -499,7 +506,7 @@ function renderParagraphs(containerEl, text, fallbackText = "") {
 
   const paragraphs = content
     .split(/\r?\n+/)
-    .map((line) => line.trim())
+    .map((line) => line.replace(/^[\t ]+/, "").trimEnd())
     .filter(Boolean);
 
   paragraphs.forEach((paragraphText) => {
@@ -543,6 +550,22 @@ function resetExperience() {
   replayBtn.classList.add("hidden");
   showStage(stageGift);
 }
+
+/* ===========================
+   MAIN PAGE MOBILE VIEW TOGGLE
+=========================== */
+function setMobileViewMode(enabled) {
+  isMobileViewMode = Boolean(enabled) && !isSharedGiftLink;
+  document.body.classList.toggle("mobile-view-mode", isMobileViewMode);
+  mobileViewBtn.classList.toggle("active-toggle", isMobileViewMode);
+  mobileViewBtn.setAttribute("aria-pressed", String(isMobileViewMode));
+  mobileViewBtn.textContent = isMobileViewMode ? "🖥️ Desktop View" : "📱 Mobile View";
+}
+
+mobileViewBtn.addEventListener("click", () => {
+  setMobileViewMode(!isMobileViewMode);
+  showToast(isMobileViewMode ? "Switched to Mobile View" : "Switched to Desktop View");
+});
 
 // Step 1: Unwrap Gift -> Show Envelope
 giftBox.addEventListener("click", () => {
@@ -589,6 +612,23 @@ replayBtn.addEventListener("click", resetExperience);
 /* ===========================
    LIVE VISUALIZATION PANEL
 =========================== */
+function setPreviewDevice(device) {
+  previewDevice = device === "mobile" ? "mobile" : "desktop";
+  previewViewport.classList.toggle("is-mobile-frame", previewDevice === "mobile");
+
+  previewDeviceToggle.querySelectorAll(".device-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.device === previewDevice);
+  });
+
+  setPreviewView(activePreviewView);
+}
+
+previewDeviceToggle.addEventListener("click", (e) => {
+  const btn = e.target.closest(".device-btn");
+  if (!btn) return;
+  setPreviewDevice(btn.dataset.device);
+});
+
 function setPreviewView(viewName, reasonText = "") {
   const valid = ["gift", "envelope", "letter"].includes(viewName) ? viewName : "gift";
   activePreviewView = valid;
@@ -604,9 +644,10 @@ function setPreviewView(viewName, reasonText = "") {
   prevViewLetter.classList.toggle("active", valid === "letter");
 
   const label = PREVIEW_LABELS[valid];
+  const deviceLabel = previewDevice === "mobile" ? "Mobile" : "Desktop";
   previewContextNote.innerHTML = reasonText
-    ? `Previewing <strong>${label}</strong> (${reasonText})`
-    : `Previewing <strong>${label}</strong> — switches automatically as you edit.`;
+    ? `${deviceLabel} preview: <strong>${label}</strong> (${reasonText})`
+    : `${deviceLabel} preview: <strong>${label}</strong> — switches automatically as you edit.`;
 }
 
 function updateStudioPreview() {
@@ -778,6 +819,7 @@ function saveCurrentGiftFromForm() {
 function openStudio() {
   if (isSharedGiftLink) return;
   selectGiftInEditor(selectedGiftId);
+  setPreviewDevice(isMobileViewMode ? "mobile" : previewDevice);
   setPreviewView("gift");
   studioModal.classList.remove("hidden");
 }
@@ -814,6 +856,19 @@ newGiftBtn.addEventListener("click", () => {
   setPreviewView("gift", "new gift");
   inputRecipient.focus();
   inputRecipient.select();
+});
+
+// Keep Tab inside the letter editor instead of jumping to the next input
+inputBody.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const start = inputBody.selectionStart;
+    const end = inputBody.selectionEnd;
+    inputBody.value = `${inputBody.value.slice(0, start)}    ${inputBody.value.slice(end)}`;
+    inputBody.selectionStart = inputBody.selectionEnd = start + 4;
+    updateStudioPreview();
+    refreshShareLinkPreview();
+  }
 });
 
 /* Auto-switch visualization depending on what you are editing */
@@ -1097,8 +1152,10 @@ async function handleRoute() {
   const sharedGift = await decodeGiftFromHash(hash);
 
   if (sharedGift) {
-    // Shared gift link: hide Make a Letter completely
+    // Shared gift link: hide Make a Letter & Mobile View toggle completely
     isSharedGiftLink = true;
+    setMobileViewMode(false);
+    mobileViewBtn.classList.add("hidden");
     studioBtn.classList.add("hidden");
     studioModal.classList.add("hidden");
     renderActiveGift(sharedGift);
@@ -1106,8 +1163,9 @@ async function handleRoute() {
     return;
   }
 
-  // Main page: show Make a Letter option
+  // Main page: show Make a Letter & Mobile View toggle
   isSharedGiftLink = false;
+  mobileViewBtn.classList.remove("hidden");
   studioBtn.classList.remove("hidden");
   renderActiveGift(savedGifts[0]);
   resetExperience();

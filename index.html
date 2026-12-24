@@ -33,6 +33,9 @@
 
   <!-- Top Controls -->
   <header class="top-bar">
+    <button id="mobile-view-btn" class="glass-btn hidden" type="button" aria-pressed="false">
+      📱 Mobile View
+    </button>
     <button id="studio-btn" class="glass-btn primary-glow hidden" type="button">
       ✉️ Make a Letter
     </button>
@@ -42,6 +45,9 @@
   </header>
 
   <main class="stage-wrapper">
+    <!-- Phone Frame Status Notch (Visible only in Mobile View mode on desktop) -->
+    <div class="phone-notch" aria-hidden="true"></div>
+
     <!-- STAGE 1: REALISTIC 3D GIFT BOX -->
     <section id="stage-gift" class="stage active">
       <p id="stage-eyebrow" class="eyebrow">A Holiday Keepsake</p>
@@ -154,7 +160,7 @@
       <div class="studio-header">
         <div>
           <h2 id="studio-title">Gift &amp; Letter Studio</h2>
-          <p class="studio-subtitle">Customize your occasion, colors, and letter — watch the live design update as you edit</p>
+          <p class="studio-subtitle">Customize your occasion, colors, and letter — preview on Desktop or Mobile</p>
         </div>
         <button id="close-studio-btn" class="icon-btn" type="button" aria-label="Close Gift Studio">✕</button>
       </div>
@@ -256,13 +262,13 @@
 
           <div class="field">
             <div class="label-row">
-              <label for="input-body">Your Letter (No word or character limit)</label>
+              <label for="input-body">Your Letter (Press Enter for a new indented paragraph)</label>
               <span id="word-count" class="word-count">0 words</span>
             </div>
             <textarea
               id="input-body"
               rows="6"
-              placeholder="Write everything you want to tell your friend..."
+              placeholder="Write everything you want to tell your friend... Press Enter to start a new indented paragraph."
               required
             ></textarea>
           </div>
@@ -296,15 +302,21 @@
         <!-- Right Panel: Live Interactive Visualization -->
         <aside class="preview-panel" aria-label="Live Design Visualization">
           <div class="preview-topbar">
-            <span class="sidebar-label">Live Preview</span>
+            <div id="preview-device-toggle" class="device-toggle" role="group" aria-label="Preview Device Size">
+              <button type="button" class="device-btn active" data-device="desktop" title="Desktop Preview">🖥️ Desktop</button>
+              <button type="button" class="device-btn" data-device="mobile" title="Mobile Preview">📱 Mobile</button>
+            </div>
+
             <div id="preview-tabs" class="preview-tabs" role="tablist">
               <button type="button" class="preview-tab active" data-preview="gift" role="tab" aria-selected="true">🎁 Gift</button>
-              <button type="button" class="preview-tab" data-preview="envelope" role="tab" aria-selected="false">✉️ Envelope</button>
+              <button type="button" class="preview-tab" data-preview="envelope" role="tab" aria-selected="false">✉️ Env</button>
               <button type="button" class="preview-tab" data-preview="letter" role="tab" aria-selected="false">📜 Letter</button>
             </div>
           </div>
 
           <div id="preview-viewport" class="preview-viewport">
+            <div class="preview-phone-notch" aria-hidden="true"></div>
+
             <!-- Mini Festive Lights inside Preview -->
             <ul class="preview-lights" aria-hidden="true">
               <li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li>
