@@ -160,9 +160,12 @@
       <div class="studio-header">
         <div>
           <h2 id="studio-title">Gift &amp; Letter Studio</h2>
-          <p class="studio-subtitle">Customize your occasion, colors, and letter — preview on Desktop or Mobile</p>
+          <p class="studio-subtitle">Customize your occasion, colors, and letter — progress saves automatically</p>
         </div>
-        <button id="close-studio-btn" class="icon-btn" type="button" aria-label="Close Gift Studio">✕</button>
+        <div class="studio-header-actions">
+          <span id="autosave-status" class="autosave-badge" aria-live="polite">✓ Auto-saved</span>
+          <button id="close-studio-btn" class="icon-btn" type="button" aria-label="Close Gift Studio">✕</button>
+        </div>
       </div>
 
       <div class="studio-layout">
@@ -282,7 +285,7 @@
           <div class="share-box">
             <label for="share-link-input">Unique Link for This Gift</label>
             <div class="share-input-group">
-              <input id="share-link-input" type="text" readonly placeholder="Click Save or Copy Link to generate..." />
+              <input id="share-link-input" type="text" readonly placeholder="Auto-generated as you edit..." />
               <button id="copy-link-btn" class="gold-btn" type="button">🔗 Copy Link</button>
             </div>
             <p id="share-status" class="share-hint">
@@ -293,8 +296,8 @@
           <div class="editor-actions">
             <button id="delete-gift-btn" class="danger-btn" type="button">Delete</button>
             <div class="right-actions">
-              <button id="preview-gift-btn" class="secondary-btn" type="button">Save &amp; Preview</button>
-              <button class="primary-btn" type="submit">Save Gift</button>
+              <button id="preview-gift-btn" class="secondary-btn" type="button">Preview Full Screen</button>
+              <button class="primary-btn" type="submit">Save Now</button>
             </div>
           </div>
         </form>

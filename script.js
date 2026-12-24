@@ -1,4 +1,5 @@
 const STORAGE_KEY = "christmas_gift_studio_v2";
+const UI_STATE_KEY = "christmas_gift_studio_ui_v1";
 
 const THEME_PRESETS = {
   crimson: { box: "#8f1116", ribbon: "#e6ba4c", bg: "#163d31", paper: "#fdf9ef" },
@@ -149,6 +150,7 @@ const displaySignoff = document.getElementById("display-signoff");
 
 // Studio Modal Elements
 const studioModal = document.getElementById("studio-modal");
+const autosaveStatusEl = document.getElementById("autosave-status");
 const closeStudioBtn = document.getElementById("close-studio-btn");
 const newGiftBtn = document.getElementById("new-gift-btn");
 const giftListEl = document.getElementById("gift-list");
@@ -202,15 +204,20 @@ const toastEl = document.getElementById("toast");
 
 // State
 let savedGifts = loadSavedGifts();
-let selectedGiftId = savedGifts[0].id;
-let activeGift = { ...savedGifts[0] };
+const savedUiState = loadUiState();
+let selectedGiftId = savedGifts.some((g) => g.id === savedUiState.selectedGiftId)
+  ? savedUiState.selectedGiftId
+  : savedGifts[0].id;
+let activeGift = { ...(savedGifts.find((g) => g.id === selectedGiftId) || savedGifts[0]) };
 let selectedTheme = activeGift.theme || "crimson";
 let activePreviewView = "gift";
-let previewDevice = "desktop";
-let isMobileViewMode = false;
+let previewDevice = savedUiState.previewDevice === "mobile" ? "mobile" : "desktop";
+let isMobileViewMode = Boolean(savedUiState.isMobileViewMode);
 let currentParticleMode = null;
 let isSharedGiftLink = false;
 let isAnimating = false;
+let autoSaveTimer = null;
+let hasPendingChanges = false;
 
 /* ===========================
    COLOR MATH HELPERS
@@ -253,7 +260,7 @@ function getLuminance(hex) {
 }
 
 /* ===========================
-   LOCAL STORAGE & NORMALIZATION
+   LOCAL STORAGE & AUTO-SAVE
 =========================== */
 function normalizeGift(g) {
   const occasionKey = OCCASIONS[g.occasion] ? g.occasion : "christmas";
@@ -262,7 +269,7 @@ function normalizeGift(g) {
 
   return {
     id: g.id || `gift-${Date.now()}`,
-    recipient: g.recipient || "My Friend",
+    recipient: typeof g.recipient === "string" ? g.recipient : "My Friend",
     theme: THEME_PRESETS[g.theme] ? g.theme : "custom",
     colors: {
       box: isValidHex(rawColors.box) ? rawColors.box : preset.box,
@@ -271,10 +278,10 @@ function normalizeGift(g) {
       paper: isValidHex(rawColors.paper) ? rawColors.paper : preset.paper
     },
     occasion: occasionKey,
-    customOccasion: g.customOccasion || "",
-    greeting: g.greeting || "A Special Message",
-    body: g.body || "",
-    signoff: g.signoff || "Warm Wishes"
+    customOccasion: typeof g.customOccasion === "string" ? g.customOccasion : "",
+    greeting: typeof g.greeting === "string" ? g.greeting : "A Special Message",
+    body: typeof g.body === "string" ? g.body : "",
+    signoff: typeof g.signoff === "string" ? g.signoff : "Warm Wishes"
   };
 }
 
@@ -293,9 +300,78 @@ function loadSavedGifts() {
   return DEFAULT_GIFTS.map(normalizeGift);
 }
 
-function persistGifts() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(savedGifts));
+function loadUiState() {
+  try {
+    const raw = localStorage.getItem(UI_STATE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
 }
+
+function persistUiState() {
+  if (isSharedGiftLink) return;
+  try {
+    localStorage.setItem(
+      UI_STATE_KEY,
+      JSON.stringify({
+        selectedGiftId,
+        previewDevice,
+        isMobileViewMode
+      })
+    );
+  } catch {
+    // Ignore storage errors for UI prefs
+  }
+}
+
+function persistGifts() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedGifts));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function setAutoSaveStatus(state, message) {
+  if (!autosaveStatusEl) return;
+  autosaveStatusEl.classList.remove("saving", "error");
+  if (state === "saving") autosaveStatusEl.classList.add("saving");
+  if (state === "error") autosaveStatusEl.classList.add("error");
+  autosaveStatusEl.textContent = message;
+}
+
+function scheduleAutoSave() {
+  if (isSharedGiftLink || studioModal.classList.contains("hidden")) return;
+  hasPendingChanges = true;
+  setAutoSaveStatus("saving", "Saving...");
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    flushAutoSave();
+  }, 250);
+}
+
+function flushAutoSave() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  if (isSharedGiftLink || !hasPendingChanges) return null;
+
+  hasPendingChanges = false;
+  const saved = saveCurrentGiftFromForm();
+  if (saved) {
+    renderActiveGift(saved);
+  }
+  return saved;
+}
+
+// Guarantee progress is saved if the user switches tabs, closes, or refreshes
+window.addEventListener("pagehide", flushAutoSave);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushAutoSave();
+  }
+});
 
 /* ===========================
    URL LINK ENCODING & DECODING
@@ -322,17 +398,17 @@ function base64UrlToBytes(str) {
 async function encodeGiftToUrl(gift) {
   const n = normalizeGift(gift);
   const data = {
-    r: n.recipient,
+    r: n.recipient.trim() || "My Friend",
     t: n.theme,
     cl: [n.colors.box, n.colors.ribbon, n.colors.bg, n.colors.paper],
     o: n.occasion,
-    g: n.greeting,
+    g: n.greeting.trim() || "A Special Message",
     b: n.body,
-    s: n.signoff
+    s: n.signoff.trim() || "Warm Wishes"
   };
 
-  if (data.o === "custom" && n.customOccasion) {
-    data.c = n.customOccasion;
+  if (data.o === "custom" && n.customOccasion.trim()) {
+    data.c = n.customOccasion.trim();
   }
 
   const payload = JSON.stringify(data);
@@ -523,18 +599,22 @@ function renderActiveGift(gift) {
   const occ = getOccasionConfig(normalized.occasion, normalized.customOccasion);
   applyAppearance(normalized.colors, occ);
 
+  const recipientDisplay = normalized.recipient.trim() || "My Friend";
+  const greetingDisplay = normalized.greeting.trim() || "A Special Message";
+  const signoffDisplay = normalized.signoff.trim() || "Warm Wishes";
+
   document.title = occ.pageTitle;
   stageEyebrow.textContent = occ.eyebrow;
   stageTitle.textContent = occ.title;
   sealEmblem.textContent = occ.seal;
   letterCrest.textContent = occ.crest;
 
-  tagRecipient.textContent = normalized.recipient || "My Friend";
-  giftPrompt.textContent = `A special gift for ${normalized.recipient || "you"} — tap to unwrap`;
-  displayRecipientLine.textContent = normalized.recipient ? `Dearest ${normalized.recipient}` : "";
-  displayGreeting.textContent = normalized.greeting;
+  tagRecipient.textContent = recipientDisplay;
+  giftPrompt.textContent = `A special gift for ${recipientDisplay} — tap to unwrap`;
+  displayRecipientLine.textContent = `Dearest ${recipientDisplay}`;
+  displayGreeting.textContent = greetingDisplay;
   renderParagraphs(displayBody, normalized.body);
-  displaySignoff.textContent = normalized.signoff;
+  displaySignoff.textContent = signoffDisplay;
 }
 
 function showStage(target) {
@@ -554,12 +634,13 @@ function resetExperience() {
 /* ===========================
    MAIN PAGE MOBILE VIEW TOGGLE
 =========================== */
-function setMobileViewMode(enabled) {
+function setMobileViewMode(enabled, shouldPersist = true) {
   isMobileViewMode = Boolean(enabled) && !isSharedGiftLink;
   document.body.classList.toggle("mobile-view-mode", isMobileViewMode);
   mobileViewBtn.classList.toggle("active-toggle", isMobileViewMode);
   mobileViewBtn.setAttribute("aria-pressed", String(isMobileViewMode));
   mobileViewBtn.textContent = isMobileViewMode ? "🖥️ Desktop View" : "📱 Mobile View";
+  if (shouldPersist) persistUiState();
 }
 
 mobileViewBtn.addEventListener("click", () => {
@@ -612,7 +693,7 @@ replayBtn.addEventListener("click", resetExperience);
 /* ===========================
    LIVE VISUALIZATION PANEL
 =========================== */
-function setPreviewDevice(device) {
+function setPreviewDevice(device, shouldPersist = true) {
   previewDevice = device === "mobile" ? "mobile" : "desktop";
   previewViewport.classList.toggle("is-mobile-frame", previewDevice === "mobile");
 
@@ -620,6 +701,7 @@ function setPreviewDevice(device) {
     btn.classList.toggle("active", btn.dataset.device === previewDevice);
   });
 
+  if (shouldPersist) persistUiState();
   setPreviewView(activePreviewView);
 }
 
@@ -653,6 +735,7 @@ function setPreviewView(viewName, reasonText = "") {
 function updateStudioPreview() {
   const draft = getFormDraft();
   const occ = getOccasionConfig(draft.occasion, draft.customOccasion);
+  const recipientDisplay = draft.recipient.trim() || "My Friend";
 
   // Sync live colors & atmosphere
   applyAppearance(draft.colors, occ);
@@ -660,22 +743,22 @@ function updateStudioPreview() {
   // Sync Gift Preview
   prevEyebrow.textContent = occ.eyebrow;
   prevTitle.textContent = occ.title;
-  prevTagName.textContent = draft.recipient || "My Friend";
-  prevPrompt.textContent = `A special gift for ${draft.recipient || "you"} — tap to unwrap`;
+  prevTagName.textContent = recipientDisplay;
+  prevPrompt.textContent = `A special gift for ${recipientDisplay} — tap to unwrap`;
 
   // Sync Envelope Preview
   prevSealEmblem.textContent = occ.seal;
 
   // Sync Letter Preview
   prevCrest.textContent = occ.crest;
-  prevRecipientLine.textContent = draft.recipient ? `Dearest ${draft.recipient}` : "";
-  prevGreeting.textContent = draft.greeting;
+  prevRecipientLine.textContent = `Dearest ${recipientDisplay}`;
+  prevGreeting.textContent = draft.greeting.trim() || "A Special Message";
   renderParagraphs(
     prevBody,
     draft.body,
     "Start typing your letter to see your indented paragraphs appear live here..."
   );
-  prevSignoff.textContent = draft.signoff;
+  prevSignoff.textContent = draft.signoff.trim() || "Warm Wishes";
 }
 
 previewTabs.addEventListener("click", (e) => {
@@ -724,7 +807,7 @@ function toggleCustomOccasionField() {
 function getFormDraft() {
   return normalizeGift({
     id: selectedGiftId,
-    recipient: inputRecipient.value.trim() || "My Friend",
+    recipient: inputRecipient.value,
     theme: selectedTheme,
     colors: {
       box: inputColorBox.value,
@@ -733,10 +816,10 @@ function getFormDraft() {
       paper: inputColorPaper.value
     },
     occasion: inputOccasion.value,
-    customOccasion: inputCustomOccasion.value.trim(),
-    greeting: inputGreeting.value.trim() || "A Special Message",
+    customOccasion: inputCustomOccasion.value,
+    greeting: inputGreeting.value,
     body: inputBody.value,
-    signoff: inputSignoff.value.trim() || "Warm Wishes"
+    signoff: inputSignoff.value
   });
 }
 
@@ -750,6 +833,7 @@ function renderGiftList() {
 
   savedGifts.forEach((gift) => {
     const occ = getOccasionConfig(gift.occasion, gift.customOccasion);
+    const recipientName = gift.recipient.trim() || "Untitled";
     const li = document.createElement("li");
     li.className = `gift-item ${gift.id === selectedGiftId ? "active" : ""}`;
 
@@ -764,17 +848,21 @@ function renderGiftList() {
       <button class="quick-copy-btn" type="button" title="Copy link for this gift">🔗</button>
     `;
 
-    li.querySelector(".gift-item-name").textContent = `For ${gift.recipient}`;
+    li.querySelector(".gift-item-name").textContent = `For ${recipientName}`;
     li.querySelector(".gift-item-occasion").textContent = occ.displayLabel;
 
     li.addEventListener("click", (e) => {
       if (e.target.closest(".quick-copy-btn")) return;
+      if (gift.id === selectedGiftId) return;
+      flushAutoSave();
       selectGiftInEditor(gift.id);
     });
 
     li.querySelector(".quick-copy-btn").addEventListener("click", async () => {
-      const url = await encodeGiftToUrl(gift);
-      copyTextToClipboard(url, `Link copied for ${gift.recipient}!`);
+      if (gift.id === selectedGiftId) flushAutoSave();
+      const latest = savedGifts.find((g) => g.id === gift.id) || gift;
+      const url = await encodeGiftToUrl(latest);
+      copyTextToClipboard(url, `Link copied for ${latest.recipient.trim() || "your friend"}!`);
     });
 
     giftListEl.appendChild(li);
@@ -784,6 +872,7 @@ function renderGiftList() {
 async function selectGiftInEditor(id) {
   const gift = normalizeGift(savedGifts.find((g) => g.id === id) || savedGifts[0]);
   selectedGiftId = gift.id;
+  persistUiState();
 
   inputRecipient.value = gift.recipient;
   inputOccasion.value = gift.occasion;
@@ -799,7 +888,9 @@ async function selectGiftInEditor(id) {
 
   updateWordCount();
   renderGiftList();
+  renderActiveGift(gift);
   updateStudioPreview();
+  setAutoSaveStatus("saved", "✓ Auto-saved");
   await refreshShareLinkPreview();
 }
 
@@ -811,20 +902,29 @@ function saveCurrentGiftFromForm() {
   } else {
     savedGifts.push(updated);
   }
-  persistGifts();
+
+  const ok = persistGifts();
+  persistUiState();
   renderGiftList();
+
+  if (ok) {
+    setAutoSaveStatus("saved", "✓ Auto-saved");
+  } else {
+    setAutoSaveStatus("error", "⚠ Storage full");
+  }
   return updated;
 }
 
 function openStudio() {
   if (isSharedGiftLink) return;
   selectGiftInEditor(selectedGiftId);
-  setPreviewDevice(isMobileViewMode ? "mobile" : previewDevice);
+  setPreviewDevice(previewDevice, false);
   setPreviewView("gift");
   studioModal.classList.remove("hidden");
 }
 
 function closeStudio() {
+  flushAutoSave();
   studioModal.classList.add("hidden");
   renderActiveGift(activeGift);
 }
@@ -837,6 +937,7 @@ studioModal.addEventListener("click", (e) => {
 });
 
 newGiftBtn.addEventListener("click", () => {
+  flushAutoSave();
   const presetKeys = Object.keys(THEME_PRESETS);
   const chosenPreset = presetKeys[savedGifts.length % presetKeys.length];
   const newGift = normalizeGift({
@@ -868,6 +969,7 @@ inputBody.addEventListener("keydown", (e) => {
     inputBody.selectionStart = inputBody.selectionEnd = start + 4;
     updateStudioPreview();
     refreshShareLinkPreview();
+    scheduleAutoSave();
   }
 });
 
@@ -896,7 +998,7 @@ inputGreeting.addEventListener("focus", () => setPreviewView("letter", "editing 
 inputBody.addEventListener("focus", () => setPreviewView("letter", "writing your letter"));
 inputSignoff.addEventListener("focus", () => setPreviewView("letter", "editing sign-off"));
 
-// Quick preset click -> fills all 4 color pickers & shows Gift Box
+// Quick preset click -> fills all 4 color pickers & auto-saves immediately
 themePicker.addEventListener("click", (e) => {
   const swatch = e.target.closest(".swatch");
   if (!swatch) return;
@@ -908,9 +1010,11 @@ themePicker.addEventListener("click", (e) => {
   setPreviewView(activePreviewView === "envelope" ? "envelope" : "gift", "applied color preset");
   updateStudioPreview();
   refreshShareLinkPreview();
+  hasPendingChanges = true;
+  flushAutoSave();
 });
 
-// Custom color picker input -> live update
+// Custom color picker input -> live update + auto-save
 [inputColorBox, inputColorRibbon, inputColorBg, inputColorPaper].forEach((picker) => {
   picker.addEventListener("input", () => {
     setSwatchHighlight("custom");
@@ -924,10 +1028,13 @@ themePicker.addEventListener("click", (e) => {
 
     updateStudioPreview();
     refreshShareLinkPreview();
+    scheduleAutoSave();
   });
+
+  picker.addEventListener("change", flushAutoSave);
 });
 
-// Occasion change -> updates default background color & ambiance
+// Occasion change -> updates default background color, ambiance, and auto-saves
 inputOccasion.addEventListener("change", () => {
   toggleCustomOccasionField();
   const occ = OCCASIONS[inputOccasion.value];
@@ -941,40 +1048,47 @@ inputOccasion.addEventListener("change", () => {
   setPreviewView("gift", "updated occasion");
   updateStudioPreview();
   refreshShareLinkPreview();
+  hasPendingChanges = true;
+  flushAutoSave();
 });
 
-// Text inputs -> live visualization update
+// Text inputs -> live visualization update + auto-save
 [inputRecipient, inputCustomOccasion, inputGreeting, inputBody, inputSignoff].forEach((el) => {
   el.addEventListener("input", () => {
     if (el === inputBody) updateWordCount();
     updateStudioPreview();
     refreshShareLinkPreview();
+    scheduleAutoSave();
   });
+
+  el.addEventListener("blur", flushAutoSave);
 });
 
 giftForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const saved = saveCurrentGiftFromForm();
-  renderActiveGift(saved);
+  hasPendingChanges = true;
+  const saved = flushAutoSave() || saveCurrentGiftFromForm();
   await refreshShareLinkPreview();
-  showToast(`Saved gift for ${saved.recipient}!`);
+  showToast(`Saved gift for ${saved.recipient.trim() || "your friend"}!`);
 });
 
 previewGiftBtn.addEventListener("click", () => {
   if (!giftForm.reportValidity()) return;
-  const saved = saveCurrentGiftFromForm();
+  hasPendingChanges = true;
+  const saved = flushAutoSave() || saveCurrentGiftFromForm();
   renderActiveGift(saved);
   resetExperience();
   studioModal.classList.add("hidden");
-  showToast(`Previewing ${saved.recipient}'s gift`);
+  showToast(`Previewing ${saved.recipient.trim() || "your"}'s gift`);
 });
 
 copyLinkBtn.addEventListener("click", async () => {
   if (!giftForm.reportValidity()) return;
-  const saved = saveCurrentGiftFromForm();
+  hasPendingChanges = true;
+  const saved = flushAutoSave() || saveCurrentGiftFromForm();
   const url = await encodeGiftToUrl(saved);
   shareLinkInput.value = url;
-  copyTextToClipboard(url, `Gift link copied for ${saved.recipient}!`);
+  copyTextToClipboard(url, `Gift link copied for ${saved.recipient.trim() || "your friend"}!`);
 });
 
 deleteGiftBtn.addEventListener("click", () => {
@@ -982,10 +1096,11 @@ deleteGiftBtn.addEventListener("click", () => {
     showToast("Keep at least one gift in your studio.");
     return;
   }
+  clearTimeout(autoSaveTimer);
+  hasPendingChanges = false;
   savedGifts = savedGifts.filter((g) => g.id !== selectedGiftId);
   persistGifts();
   selectGiftInEditor(savedGifts[0].id);
-  renderActiveGift(savedGifts[0]);
   showToast("Gift deleted.");
 });
 
@@ -1154,7 +1269,7 @@ async function handleRoute() {
   if (sharedGift) {
     // Shared gift link: hide Make a Letter & Mobile View toggle completely
     isSharedGiftLink = true;
-    setMobileViewMode(false);
+    setMobileViewMode(false, false);
     mobileViewBtn.classList.add("hidden");
     studioBtn.classList.add("hidden");
     studioModal.classList.add("hidden");
@@ -1163,11 +1278,18 @@ async function handleRoute() {
     return;
   }
 
-  // Main page: show Make a Letter & Mobile View toggle
+  // Main page: restore saved gift & view preferences
   isSharedGiftLink = false;
   mobileViewBtn.classList.remove("hidden");
   studioBtn.classList.remove("hidden");
-  renderActiveGift(savedGifts[0]);
+
+  const ui = loadUiState();
+  const lastGift = savedGifts.find((g) => g.id === ui.selectedGiftId) || savedGifts[0];
+  selectedGiftId = lastGift.id;
+  setMobileViewMode(Boolean(ui.isMobileViewMode), false);
+  setPreviewDevice(ui.previewDevice === "mobile" ? "mobile" : "desktop", false);
+
+  renderActiveGift(lastGift);
   resetExperience();
 }
 
