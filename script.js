@@ -1,6 +1,4 @@
 const STORAGE_KEY = "christmas_gift_studio_v2";
-const ADMIN_HASH = "#admin";
-const IS_LOCAL = ["localhost", "127.0.0.1", ""].includes(window.location.hostname);
 
 const THEME_COLORS = {
   crimson: "#b81d24",
@@ -66,6 +64,7 @@ let savedGifts = loadSavedGifts();
 let selectedGiftId = savedGifts[0].id;
 let activeGift = { ...savedGifts[0] };
 let selectedTheme = activeGift.theme || "crimson";
+let isSharedGiftLink = false;
 let isAnimating = false;
 
 /* ===========================
@@ -259,7 +258,7 @@ envelope.addEventListener("click", () => {
 replayBtn.addEventListener("click", resetExperience);
 
 /* ===========================
-   PRIVATE GIFT STUDIO
+   GIFT STUDIO (MAKE A LETTER)
 =========================== */
 function updateWordCount() {
   const text = inputBody.value.trim();
@@ -349,6 +348,7 @@ function saveCurrentGiftFromForm() {
 }
 
 function openStudio() {
+  if (isSharedGiftLink) return;
   selectGiftInEditor(selectedGiftId);
   studioModal.classList.remove("hidden");
 }
@@ -543,13 +543,15 @@ function animateParticles() {
 }
 
 /* ===========================
-   INITIALIZATION & GATEKEPT ROUTING
+   INITIALIZATION & ROUTING
 =========================== */
 async function handleRoute() {
   const hash = window.location.hash;
   const sharedGift = await decodeGiftFromHash(hash);
 
   if (sharedGift) {
+    // Shared gift link: hide Make a Letter completely
+    isSharedGiftLink = true;
     studioBtn.classList.add("hidden");
     closeStudio();
     renderActiveGift(sharedGift);
@@ -557,13 +559,9 @@ async function handleRoute() {
     return;
   }
 
-  const canAccessStudio = IS_LOCAL || hash === ADMIN_HASH;
-  studioBtn.classList.toggle("hidden", !canAccessStudio);
-
-  if (!canAccessStudio) {
-    closeStudio();
-  }
-
+  // Main page: show Make a Letter option
+  isSharedGiftLink = false;
+  studioBtn.classList.remove("hidden");
   renderActiveGift(savedGifts[0]);
   resetExperience();
 }
